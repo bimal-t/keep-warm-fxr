@@ -62,7 +62,27 @@ Early on, crouching made the eyes bulge and put a red spot under the beak. The `
 
 ## Run it yourself
 
-The render scripts expect macOS on Apple Silicon (Metal), with Blender 5.1 at `/Applications/Blender.app`. Other systems need changes to the device setup in `src/bl.py` and the Blender paths. You also need Python 3.11, ffmpeg and about 10 GB of free space.
+Building the scenes, the final comp and the encode run on your own machine: macOS on Apple Silicon, with Blender 5.3 at `/Applications/Blender.app`. Other systems need changes to the Blender paths and the device setup in `src/bl.py`. You also need Python 3.11, ffmpeg and about 10 GB of free space. The hours-long render (step 3) runs on the [FXRender](https://fxrender.com) GPU farm through its `fxr` command-line tool, so your Mac stays free.
+
+### Set up FXRender (once)
+
+1. **Register.** Go to [fxrender.com](https://fxrender.com) and create an account. Render time is bought or credited on the account, so check your balance there.
+2. **Create a token.** Sign in, open your [profile](https://fxrender.com/app/profile), find **API tokens**, choose **New token**, give it a name, then **Create token**. Copy it straight away: it is shown once. It looks like `fxr_live_…`. Treat it like a password and don't commit it. If you lose it, revoke it and make a new one.
+3. **Download `fxr`** 1.2 or newer from the [releases page](https://github.com/technoblobs/fxrender-client/releases) (for an Apple Silicon Mac, `fxr-macos-aarch64`) and put it on your `PATH`:
+   ```bash
+   mkdir -p ~/fxrender && mv ~/Downloads/fxr-macos-aarch64 ~/fxrender/
+   chmod +x ~/fxrender/fxr-macos-aarch64/fxr
+   xattr -d com.apple.quarantine ~/fxrender/fxr-macos-aarch64/fxr   # macOS only, if Gatekeeper blocks it
+   export PATH="$HOME/fxrender/fxr-macos-aarch64:$PATH"            # add to ~/.zshrc to keep it
+   fxr --version                                                    # should print 1.2.0 or newer
+   ```
+   `src/cloud_render.sh` also finds it at `~/fxrender/fxr-macos-aarch64/fxr` without the `PATH` line, or you can point `FXR=/path/to/fxr` at it.
+4. **Sign in.** Run `fxr login` and paste the token when asked. It is saved in your system keychain. On a machine with no keychain (a server or CI), set `FXRENDER_TOKEN` in the environment instead.
+5. **Check.** `fxr whoami` should show your account and remaining render time.
+
+Full command reference: the [`fxr` CLI documentation](https://github.com/technoblobs/fxrender-client/blob/main/cli/README.md).
+
+### Build, render, finish
 
 These steps follow the original build but haven't been run start to finish from a fresh copy of this repository.
 
@@ -77,21 +97,24 @@ zsh src/rebuild.sh 1 2 3 4 5 6
 # 2. Optional: check for clipping and foot sliding
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P src/audit.py -- 1 2 3 4 5 6
 
-# 3. Render (hours) and keep the Mac awake, then finish the frames
-caffeinate -dims .venv/bin/python src/render_final.py
-.venv/bin/python src/final.py renders/final renders/graded
-.venv/bin/python src/qc.py
+# 3. Render on FXRender (hours of GPU time, but your Mac is free), then finish the frames
+src/cloud_render.sh plan      # upload, estimate, print the cost. Submits nothing.
+src/cloud_render.sh submit    # send the six shots (safe to re-run: it never submits a shot twice)
+src/cloud_render.sh fetch     # wait, download to renders/final, check every shot has all its frames
+src/cloud_render.sh finish    # grade, QC, and encode if audio/mix.wav exists
 
 # 4. Download the orchestral samples (about 500 MB) and make the soundtrack
 cd audio && ../.venv/bin/python fetch.py && ../.venv/bin/python score.py && cd ..
 
-# 5. Put picture and sound together
+# 5. Put picture and sound together (finish does this too once audio/mix.wav exists)
 ffmpeg -framerate 24 -i renders/graded/f_%04d.png -i audio/mix.wav \
   -vf "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" \
   -c:v libx264 -preset veryslow -crf 13 -tune grain \
   -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv \
   -c:a aac -b:a 320k -movflags +faststart output/Keep_Warm.mp4
 ```
+
+Run `plan` first: it shows the cost against your remaining render time. `fxr-batch.toml` lists the shots (frames and samples match `src/render_final.py`); comment a shot out to skip it. `src/cloud_render.sh all` does submit, fetch and finish in one go. The frames land as `renders/final/sN_FFFF.exr`, and `src/final.py` reads them from there. The state of what was submitted is kept in `fxr-batch.state.json`. If you'd rather render on your own Mac, `caffeinate -dims .venv/bin/python src/render_final.py` writes the same files.
 
 > **Privacy tip:** Blender writes the full path of your project, including your username, into EXR files by default. Check them before sharing raw renders.
 

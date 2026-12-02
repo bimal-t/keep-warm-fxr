@@ -1,0 +1,45 @@
+# Keep Warm: the six shots, rendered on FXRender.
+# Frame counts and samples match src/render_final.py (LEN, SPP).
+# Comment a [[job]] out to skip that shot. Shots already submitted are skipped on re-run.
+
+[defaults]
+blender       = "5.3"                       # shots saved in 5.1 are sent as 5.3
+engine        = "cycles"
+output_format = "exr"
+resolution    = [1920, 804]
+fps           = 24
+samples       = 28
+name_template = "s{name}_{frame:04}.{ext}"   # -> s5_0001.exr, what src/final.py reads
+
+[[job]]
+name    = "1"
+source  = "build/shot1.blend"
+frames  = "1-78"
+samples = 48
+
+[[job]]
+name    = "2"
+source  = "build/shot2.blend"
+frames  = "1-74"
+samples = 26
+
+[[job]]
+name   = "3"
+source = "build/shot3.blend"
+frames = "1-56"
+
+[[job]]
+name   = "4"
+source = "build/shot4.blend"
+frames = "1-84"
+
+[[job]]
+name   = "5"
+source = "build/shot5.blend"
+frames = "1-104"
+
+[[job]]
+name    = "6"
+source  = "build/shot6.blend"
+frames  = "1-84"
+samples = 52

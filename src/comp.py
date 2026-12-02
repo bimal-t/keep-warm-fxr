@@ -2,7 +2,9 @@
 import numpy as np, cv2, OpenEXR, sys, os, math
 import PyOpenColorIO as ocio
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CFG = ocio.Config.CreateFromFile('/Applications/Blender.app/Contents/Resources/5.1/datafiles/colormanagement/config.ocio')
+import glob, os
+_cfgs = sorted(glob.glob('/Applications/Blender.app/Contents/Resources/*/datafiles/colormanagement/config.ocio'))
+CFG = ocio.Config.CreateFromFile(os.environ.get('OCIO_CONFIG') or _cfgs[-1])
 W, H = 1920, 804
 
 
@@ -30,6 +32,7 @@ def load(p):
     with OpenEXR.File(p) as f:
         ch = f.channels()
         if 'RGB' in ch: a = ch['RGB'].pixels
+        elif 'RGBA' in ch: a = ch['RGBA'].pixels[..., :3]
         else: a = np.stack([ch[c].pixels for c in 'RGB'], -1)
     return np.nan_to_num(np.asarray(a, np.float32), nan=0, posinf=50, neginf=0)
 

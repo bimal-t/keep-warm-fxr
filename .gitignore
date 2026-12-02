@@ -17,3 +17,5 @@ __pycache__/
 .env
 *.pem
 *.key
++# FXRender batch state (which jobs were submitted)
++fxr-batch.state.json
